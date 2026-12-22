@@ -278,6 +278,31 @@ favourite or playlist added, renamed or deleted on the server's page. HA keeps t
 entities. An automation that picks a favourite by name needs updating after a rename.
 When the server stops, the entities show as unavailable.
 
+### On a home server (Unraid)
+
+Every push to `main` builds the image and publishes it as
+`ghcr.io/milan9543/treemap:latest` ([.github/workflows/docker.yml](.github/workflows/docker.yml)),
+for x86-64 only. An image built on an Apple Silicon Mac doesn't run there. In Unraid's
+Docker tab, add a container with:
+
+| Setting | Value |
+|---|---|
+| Repository | `ghcr.io/milan9543/treemap:latest` |
+| Network | Bridge |
+| Port | 8765 → 8765 |
+| Path | `/mnt/user/appdata/treemap` → `/config` |
+| Variable | `TREEMAP_MQTT_PASSWORD` = the MQTT user's password |
+
+`/mnt/user/appdata/treemap` holds `config.yaml` (as `docker/config.yaml`, with
+`server.url` set to the server's address) and `data/` (copy the project's to keep the
+devices, maps and favourites). Some things to know:
+
+- **A private repository's image needs a login:** run `docker login ghcr.io` once on the
+  server, with a GitHub token that has `read:packages`.
+- **Address controllers by IP:** inside a container, `.local` names don't resolve.
+- **Run one server at a time:** two would both drive the LEDs and both announce the same
+  devices to Home Assistant.
+
 ## Configuration
 
 `config.yaml` in the project folder lists every key with its default and what it does.
