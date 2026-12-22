@@ -19,10 +19,10 @@ plan and what's next.
 
 > **Status:** built: the server with several devices and its page, the scan page
 > (wiring, exposure and colours, rounds, review with front and bottom), effects,
-> favourites and playlists, and the virtual WLED. Tested on this Mac, not yet with the
-> phone or the real tree. A flat layout has been scanned on real LEDs with the earlier
-> command-line version. Still to come: Home Assistant (MQTT), Docker and the add-on, the
-> offline scan page.
+> favourites and playlists, the virtual WLED, Docker, and Home Assistant over MQTT.
+> Tested on this Mac, not yet with the phone or the real tree. A flat layout has been
+> scanned on real LEDs with the earlier command-line version. Still to come: the offline
+> scan page.
 
 ## Install
 
@@ -47,6 +47,7 @@ Every command below is run as `uv run treemap …` from the project folder.
 |---|---|---|---|
 | **The server** | The server and its page: devices, their LEDs in 3D, effects, favourites, playlists, the QR codes for the scan page. Drives the WLED controllers over DDP. | `treemap serve` | `http://<this computer>:8765/` |
 | **The scan page** | The phone's side of a scan: wiring check, exposure and colours, rounds, review. Hosted on Cloudflare Pages. | nothing: open a device's QR code on the server's page | <https://treemap-scan.pages.dev/> in Chrome on Android |
+| **The server in Docker** | The same server, in a container, with Home Assistant through MQTT. | `docker compose up -d --build` | `http://<the Docker host>:8765/` |
 | **A virtual WLED** | This computer acting as a WLED controller with a simulated tree or flat layout on screen, to scan with the phone without real LEDs. | `treemap sim wled` | opens by itself; add the `<ip>:8780` it prints on the server's page |
 
 - **Server and virtual WLED together** (scan a screen with the phone): run `treemap sim
@@ -236,6 +237,47 @@ like this for WLED's JSON API; DDP always goes to port 4048. macOS may ask wheth
 Python may accept incoming connections: allow it, or DDP from another machine won't
 arrive.
 
+## Docker and Home Assistant
+
+The server can run in Docker on any machine on your network, and show up in Home
+Assistant by itself through an MQTT broker. There's no HA add-on or custom integration to
+install.
+
+**1. An MQTT broker, with Home Assistant.** On Home Assistant OS, install the official
+**Mosquitto broker** add-on (Settings → Add-ons) and start it. HA then offers the MQTT
+integration: accept it. Make an HA user for treemap (Settings → People → Users, such as
+`treemap`); the add-on takes HA users as MQTT logins. Without add-ons (HA Core), install
+Mosquitto yourself, give it a `listener 1883` and a password file, and add HA's MQTT
+integration pointing at it.
+
+**2. The server.** From the project folder:
+
+```sh
+cp docker/config.example.yaml docker/config.yaml   # fill in the two addresses
+echo 'TREEMAP_MQTT_PASSWORD=...' > docker/.env      # the treemap user's password
+docker compose up -d --build
+```
+
+`docker/config.yaml` needs `server.url` (the Docker host's address, which the server
+can't see from inside the container: the QR codes and HA's "Visit device" use it) and
+`mqtt.host` (the broker). Git ignores both files. The project's `data/` folder is
+mounted into the container, so devices, maps, favourites and playlists are the same as
+with `treemap serve`. A device added as `127.0.0.1:...` (a virtual WLED on the same Mac)
+must use the Mac's LAN address instead: inside the container, 127.0.0.1 is the container.
+
+**3. In Home Assistant,** each device appears under the MQTT integration as a device with:
+
+| Entity | What it does |
+|---|---|
+| Light | On/off and brightness. Its effects are your favourites. Turning it on with no effect plays what played last, or the first favourite. Its attributes show the effect, favourite, playlist, the last error (such as a 3D effect with no map) and whether a scan is running. |
+| Playlist (select) | Plays a playlist. `None` ends it and keeps the current favourite playing. |
+| Controller (sensor) | Whether the WLED controller answers. |
+
+Changes show up in HA within a second, whichever side makes them, and that includes a
+favourite or playlist added, renamed or deleted on the server's page. HA keeps the same
+entities. An automation that picks a favourite by name needs updating after a rename.
+When the server stops, the entities show as unavailable.
+
 ## Configuration
 
 `config.yaml` in the project folder lists every key with its default and what it does.
@@ -259,6 +301,8 @@ page. The keys you're most likely to change:
 | `server.host`, `server.port` | Where `treemap serve` listens: every interface (`0.0.0.0`, so the phone reaches it) on 8765. |
 | `server.origins` | The web pages allowed to use the server's API from a browser (the scan page, and `localhost:5173` for development). |
 | `server.scan_page` | The scan page the device QR codes open; it's allowed too. |
+| `server.url` | The server's address as the phone and HA reach it; default: this machine's LAN address. Set it in Docker. |
+| `mqtt.host`, `mqtt.port`, `mqtt.username`, `mqtt.password` | The MQTT broker for Home Assistant; `null` host = no MQTT. `TREEMAP_MQTT_PASSWORD` overrides the password. |
 
 The earlier command-line version's keys (`output`, `controllers`, `camera`, `sim`,
 `scan.camera_fps`) are ignored, with a warning when the server starts: delete them.

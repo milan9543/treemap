@@ -12,6 +12,7 @@ dependencies = [
     "requests>=2.31",
     "websockets>=13.0",
     "scipy>=1.17.1",
+    "paho-mqtt>=2",
 ]
 
 [project.scripts]

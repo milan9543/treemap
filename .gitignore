@@ -27,3 +27,7 @@ spikes/phase1/out/
 
 # your own settings (see config.yaml)
 config.local.yaml
+
+# Docker: your own addresses, and the MQTT broker's password
+docker/config.yaml
+docker/.env

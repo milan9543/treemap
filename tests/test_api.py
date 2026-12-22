@@ -57,6 +57,7 @@ def serve(tmp_path):
         assert status == 201, device
         return api.devices[device["id"]].api, f"{root}/devices/{device['id']}"
 
+    _serve.servers = servers  # (HttpServer, Api) pairs, for tests that need the Api
     yield _serve
     for server, api in servers:
         server.stop()

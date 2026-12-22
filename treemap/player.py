@@ -38,6 +38,8 @@ class Player:
         self._pos = -1  # in _order: the item playing
         self._ends = 0.0  # when it moves on (monotonic)
         self._skipped: str | None = None  # why the last favourite skipped didn't play
+        # what resume() plays: ("favourite" | "playlist", id) last started; kept by stop()
+        self._last: tuple[str, str] | None = None
 
     # -- control ----------------------------------------------------------------------
 
@@ -55,6 +57,7 @@ class Player:
             self.engine.start(fav["effect"], fav["params"])
             self._end_playlist()
             self._favourite = fav_id
+            self._last = ("favourite", fav_id)
 
     def play_playlist(self, pl_id: str) -> None:
         """Start a playlist at its first favourite (or a random one, shuffled). Raises
@@ -69,7 +72,36 @@ class Player:
             if not self._next():
                 self._playlist = None
                 raise ParamError(f"none of {pl['name']}'s favourites can play: {self._skipped}")
+            self._last = ("playlist", pl_id)
         threading.Thread(target=self._run, args=(stop,), name="playlist", daemon=True).start()
+
+    def resume(self) -> None:
+        """Play the favourite or playlist last started (stopping keeps it), or the first
+        favourite when there's none, or it's been deleted. Raises ParamError (nothing to
+        play, or it can't play)."""
+        with self._lock:
+            last = self._last
+            try:
+                if last is not None:
+                    kind, item_id = last
+                    try:
+                        if kind == "playlist":
+                            self.library.playlist(item_id)
+                        else:
+                            self.library.favourite(item_id)
+                    except KeyError:
+                        last = None  # deleted since
+                if last is None:
+                    favourites = self.library.favourites()
+                    if not favourites:
+                        raise ParamError("there are no favourites to play yet")
+                    last = ("favourite", favourites[0]["id"])
+                if last[0] == "playlist":
+                    self.play_playlist(last[1])
+                else:
+                    self.play_favourite(last[1])
+            except KeyError as e:  # a favourite's effect that no longer exists
+                raise ParamError(e.args[0] if e.args else "it can't play") from None
 
     def skip(self) -> None:
         """Move the playlist on to its next favourite now. Raises LookupError."""

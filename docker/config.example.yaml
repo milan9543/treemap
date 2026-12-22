@@ -1,0 +1,13 @@
+# treemap's config in Docker. Copy to docker/config.yaml (git ignores it) and fill in
+# the addresses. Every key, with its default, is in ../config.yaml.
+
+server:
+  # The address the phone and Home Assistant reach the server at: the Docker host's IP
+  # on your network (inside the container, the server only sees the container's own).
+  url: http://192.168.1.20:8765
+
+mqtt:
+  host: 192.168.1.30   # the broker: Home Assistant's machine, with the Mosquitto add-on
+  port: 1883
+  username: treemap    # an HA user, for the Mosquitto add-on
+  # The password: TREEMAP_MQTT_PASSWORD in docker/.env (git ignores it).

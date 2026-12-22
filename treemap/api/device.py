@@ -268,8 +268,14 @@ class DeviceApi:
         return self.player.state()
 
     def play(self, req: Request) -> dict[str, Any]:
+        return self.play_body(req.json())
+
+    def play_body(self, body: Any) -> dict[str, Any]:
+        """``POST /play``'s body: ``{"effect", "params"}``, ``{"favourite"}`` or
+        ``{"playlist"}``. Raises HttpError. Home Assistant's commands come here too."""
         self._refuse_while_scanning()
-        body = req.json()
+        if not isinstance(body, dict):
+            raise HttpError(400, "send a JSON object")
         params = body.get("params") or {}
         kinds = [k for k in ("effect", "favourite", "playlist") if k in body]
         if len(kinds) != 1 or not isinstance(body[kinds[0]], str) or not isinstance(params, dict):
@@ -288,6 +294,33 @@ class DeviceApi:
         except ParamError as e:
             raise HttpError(400, str(e)) from None
         self.leds.mode = None
+        return self.player.state()
+
+    def turn_on(self) -> dict[str, Any]:
+        """Play the favourite or playlist last played, or the first favourite (Home
+        Assistant's "on"). Raises HttpError."""
+        self._refuse_while_scanning()
+        self.leds.stop()
+        try:
+            self.player.resume()
+        except ParamError as e:
+            raise HttpError(400, str(e)) from None
+        self.leds.mode = None
+        return self.player.state()
+
+    def turn_off(self) -> dict[str, Any]:
+        """Stop the effect, playlist or test pattern; the LEDs go off. A scan carries on."""
+        if not self.jobs.uses_leds:
+            self._free_leds()
+            self.output.off()  # a still test pattern stays up otherwise
+            self.leds.mode = None
+        return self.player.state()
+
+    def set_brightness(self, value: Any) -> dict[str, Any]:
+        """0-1, for every effect. Raises HttpError."""
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
+            raise HttpError(400, "brightness must be a number 0-1")
+        self.engine.set_brightness(float(value))
         return self.player.state()
 
     def play_params(self, req: Request) -> dict[str, Any]:
@@ -311,18 +344,10 @@ class DeviceApi:
         return self.player.state()
 
     def brightness(self, req: Request) -> dict[str, Any]:
-        value = req.json().get("brightness")
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
-            raise HttpError(400, "brightness must be a number 0-1")
-        self.engine.set_brightness(float(value))
-        return self.player.state()
+        return self.set_brightness(req.json().get("brightness"))
 
     def stop(self, req: Request) -> dict[str, Any]:
-        if not self.jobs.uses_leds:
-            self._free_leds()
-            self.output.off()  # a still test pattern stays up otherwise
-            self.leds.mode = None
-        return self.player.state()
+        return self.turn_off()
 
     def scan_start(self, req: Request) -> tuple[int, dict[str, Any]]:
         body = req.json()

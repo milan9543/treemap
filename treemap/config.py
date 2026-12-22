@@ -71,6 +71,30 @@ class ServerConfig:
     origins: list[str] = field(default_factory=lambda: list(DEFAULT_ORIGINS))
     # The scan page the server's QR codes open (on the phone).
     scan_page: str = SCAN_PAGE
+    # The server's address as the phone and Home Assistant reach it, e.g.
+    # http://192.168.1.20:8765. None: this machine's LAN address. Set it in Docker, where
+    # the server only sees the container's own address.
+    url: str | None = None
+
+
+MQTT_PASSWORD_ENV_VAR = "TREEMAP_MQTT_PASSWORD"
+
+
+@dataclass
+class MqttConfig:
+    """Home Assistant, through an MQTT broker (see :mod:`treemap.mqtt`)."""
+
+    host: str | None = None  # the broker; None: no MQTT
+    port: int = 1883
+    username: str | None = None
+    password: str | None = None  # $TREEMAP_MQTT_PASSWORD wins when it's set
+    discovery_prefix: str = "homeassistant"  # Home Assistant's
+    base_topic: str = "treemap"
+
+    @property
+    def secret(self) -> str | None:
+        """The password: $TREEMAP_MQTT_PASSWORD, or ``password``."""
+        return os.environ.get(MQTT_PASSWORD_ENV_VAR) or self.password
 
 
 @dataclass
@@ -81,6 +105,7 @@ class Config:
     scan: ScanConfig = field(default_factory=ScanConfig)
     engine: EngineConfig = field(default_factory=EngineConfig)
     server: ServerConfig = field(default_factory=ServerConfig)
+    mqtt: MqttConfig = field(default_factory=MqttConfig)
 
     # Not a config key: directory relative paths are resolved against.
     base_dir: Path = field(default_factory=Path.cwd, repr=False, compare=False)
@@ -146,6 +171,24 @@ class Config:
         if not (isinstance(srv.scan_page, str) and re.fullmatch(r"https?://\S+", srv.scan_page)):
             raise ConfigError("server.scan_page must be the scan page's address, like "
                               f"{SCAN_PAGE}")
+        if srv.url is not None and not (isinstance(srv.url, str)
+                                        and ORIGIN_RE.fullmatch(srv.url.rstrip("/"))):
+            raise ConfigError(f"server.url: {srv.url!r} isn't an address like "
+                              "http://192.168.1.20:8765")
+
+        m = self.mqtt
+        if m.host is not None and not (isinstance(m.host, str) and m.host.strip()):
+            raise ConfigError("mqtt.host must be the broker's address, or null for no MQTT")
+        _check_int("mqtt.port", m.port, minimum=1, maximum=65535)
+        for key in ("username", "password"):
+            if getattr(m, key) is not None and not isinstance(getattr(m, key), str):
+                raise ConfigError(f"mqtt.{key} must be a string")
+        for key in ("discovery_prefix", "base_topic"):
+            v = getattr(m, key)
+            if not (isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_\-/]+", v)
+                    and not v.startswith("/") and not v.endswith("/")):
+                raise ConfigError(f"mqtt.{key} must be an MQTT topic like treemap "
+                                  "(letters, digits, _ - /; no + or #)")
 
         s = self.scan
         if not isinstance(s.profile, str) or not s.profile or "/" in s.profile:
@@ -238,6 +281,7 @@ _NESTED: dict[tuple[type, str], tuple[type, bool]] = {
     (Config, "scan"): (ScanConfig, False),
     (Config, "engine"): (EngineConfig, False),
     (Config, "server"): (ServerConfig, False),
+    (Config, "mqtt"): (MqttConfig, False),
 }
 
 

@@ -44,3 +44,17 @@ server:
     - https://treemap-spike.pages.dev
     - http://localhost:5173            # the scan page in development (scanapp/)
   scan_page: https://treemap-scan.pages.dev  # what the server's QR codes open on the phone
+  url: null            # the server's address as the phone and Home Assistant reach it,
+                       # like http://192.168.1.20:8765; null = this machine's LAN address.
+                       # Set it in Docker, where the server only sees the container's.
+
+# Home Assistant, through an MQTT broker (such as HA's Mosquitto add-on). Each device
+# shows up in HA by itself (MQTT discovery) as a light whose effects are your favourites,
+# a playlist select, and whether its controller answers.
+mqtt:
+  host: null           # the broker's address; null = no MQTT
+  port: 1883
+  username: null
+  password: null       # or set TREEMAP_MQTT_PASSWORD, which wins
+  discovery_prefix: homeassistant  # HA's (the default there too)
+  base_topic: treemap  # treemap's state and commands go under it

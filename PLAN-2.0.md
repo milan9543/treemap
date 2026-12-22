@@ -429,6 +429,16 @@ with "Receive UDP realtime" off as a third.
 
 ## Phase 7: Home Assistant
 
+**Built** (2026-12-22): [treemap/mqtt.py](treemap/mqtt.py), tested against a local
+Mosquitto with the server in Docker; not yet with the real Home Assistant. Changes from
+the sketch: the broker runs with HA (its Mosquitto add-on), not with treemap. Every
+device is an HA device with a light (effects = favourites), a playlist select and a
+"controller answers" sensor, all with `treemap/status` as their availability. "On" with
+no effect resumes the favourite or playlist played last (`Player.resume`), or the first
+favourite. Nothing in the server notifies the bridge: it looks once a second and
+publishes only what changed, which also picks up changes to favourites and playlists.
+The brightness still isn't saved across a restart.
+
 - **7.1 MQTT connection** settings in the config; reconnect on failure.
 - **7.2 Light entity** by discovery: on/off, brightness, effect list = favourites.
 - **7.3 Playlist select entity.**
@@ -436,8 +446,11 @@ with "Receive UDP realtime" off as a third.
 
 ## Phase 8: packaging and polish
 
-- **8.1 Dockerfile** and a compose example.
-- **8.2 Home Assistant add-on** (it can also find the MQTT broker for you).
+- ~~**8.1 Dockerfile** and a compose example.~~ Done (2026-12-22): `Dockerfile`,
+  `docker-compose.yml`, `docker/config.example.yaml`; the config's new `server.url` gives
+  the address the container can't see.
+- ~~**8.2 Home Assistant add-on**~~ Dropped (2026-12-22): the server runs in Docker
+  anywhere on the network, and HA finds it through MQTT discovery.
 - **8.3 QR code** in `treemap serve`'s terminal output (the server's page has one per
   device since Phase 6b).
 - **8.4 PWA** manifest and service worker, so the page opens offline.

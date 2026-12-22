@@ -1,0 +1,17 @@
+# treemap's server, for Home Assistant through an MQTT broker (such as HA's Mosquitto
+# add-on). First: cp docker/config.example.yaml docker/config.yaml and fill it in; put the
+# broker's password in docker/.env as TREEMAP_MQTT_PASSWORD=... Then:
+#   docker compose up -d --build
+services:
+  treemap:
+    build: .
+    image: treemap
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    volumes:
+      - ./docker/config.yaml:/config/config.yaml:ro
+      - ./data:/config/data  # devices, maps, scans, favourites and playlists
+    env_file:
+      - path: docker/.env
+        required: false

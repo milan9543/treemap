@@ -121,13 +121,20 @@ def serve(
     except OSError as e:
         api.close()
         fail(f"Can't listen on {host}:{port}: {e.strerror or e}")
-    base = f"http://{where}:{server.port}"
+    base = (cfg.server.url or f"http://{where}:{server.port}").rstrip("/")
     api.url = base
+    ha = None
+    if cfg.mqtt.host:
+        from treemap.mqtt import HomeAssistant
+
+        ha = HomeAssistant(api, cfg.mqtt, url=base + "/").start()
     typer.secho(f"treemap serve on {base}  (Ctrl-C to stop)", fg=typer.colors.GREEN)
     names = ", ".join(d.record.name for d in api.devices.values())
     typer.echo(f"  devices: {names or 'none yet: add your WLED controllers on the page'}")
     typer.secho(f"  the server's page: {base}/", bold=True)
     typer.echo(f"  pages allowed to use it: {', '.join(origins)}")
+    if ha is not None:
+        typer.echo(f"  Home Assistant: through the MQTT broker {cfg.mqtt.host}:{cfg.mqtt.port}")
     if browser:
         webbrowser.open(f"http://127.0.0.1:{server.port}/")
 
@@ -141,6 +148,8 @@ def serve(
     except KeyboardInterrupt:
         typer.echo("\nstopping")
     finally:
+        if ha is not None:
+            ha.close()
         server.stop()
         api.close()
 
