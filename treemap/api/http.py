@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import sys
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -231,13 +232,20 @@ def make_handler(router: Router, origins: list[str], static: Traversable | None 
     return ApiHandler
 
 
+class _Server(ThreadingHTTPServer):
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        if isinstance(sys.exc_info()[1], ConnectionError):
+            return  # a client dropped its connection, e.g. a phone closing an idle keep-alive
+        super().handle_error(request, client_address)
+
+
 class HttpServer:
     """Serves ``router`` on ``host:port`` from a background thread."""
 
     def __init__(self, router: Router, host: str, port: int, origins: list[str],
                  static: Traversable | None = None, page: str = "index.html") -> None:
-        self._httpd = ThreadingHTTPServer((host, port),
-                                          make_handler(router, origins, static, page))
+        self._httpd = _Server((host, port),
+                              make_handler(router, origins, static, page))
         self._httpd.daemon_threads = True
         self._thread: threading.Thread | None = None
 

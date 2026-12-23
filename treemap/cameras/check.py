@@ -75,7 +75,11 @@ def colour_check(camera: Camera, output: LedOutput, brightness: int, settle_s: f
     for i, (name, sym) in enumerate(COLOURS.items()):
         on_colour(i)
         output.show(solid(output.led_count, sym, brightness))
-        read_for(camera, settle_s)  # frames from before the change
+        # A server slower than the phone's frame rate builds a backlog of queued frames
+        # (up to the camera's queue, over a second): drop it, or the colour before this
+        # one is sampled as this one and every colour blurs into the others.
+        camera.drain()
+        read_for(camera, settle_s)  # frames still in flight from before the change
         frames = read_for(camera, sample_s)
         seen[name] = [find_blobs(f.image).rgb for f in frames]
         samples[name] = frames[len(frames) // 2].image if frames else None
