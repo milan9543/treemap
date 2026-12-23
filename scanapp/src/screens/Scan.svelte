@@ -47,6 +47,7 @@
   })());
   let touched = $state(false); // they tried another exposure
   let going = $state(false); // asked for the next round, waiting for it to start
+  let ending = $state(false); // asked to end the flashing round, waiting for it to end
   let trying = $state<number | null>(null); // the step being tried
   let camId = $state<string | null>(null);
   let lastUsed = $state<{ ms: number; iso: number | null } | null>(null);
@@ -74,7 +75,8 @@
     const tree = app.shape === "tree";
     switch (phase) {
       case "flashing":
-        return tree ? "Walk slowly round the tree, all of it in view." : "Keep every LED in view, phone steady.";
+        return (tree ? "Walk slowly round the tree, all of it in view." : "Keep every LED in view, phone steady.")
+          + " Tap End round once the count stops rising.";
       case "solving":
         return "Keep the camera on the LEDs.";
       case "exposure":
@@ -188,6 +190,7 @@
         st = s;
         error = null;
         if (!s.waiting) going = false;
+        if (s.phase !== "flashing") ending = false;
         if (s.status === "running" && s.phase === "exposure" && exposingFor !== s.id) {
           void setUp(s.id);
         }
@@ -321,6 +324,17 @@
     }
   }
 
+  /** End the flashing round: it solves and shows its result. */
+  async function endRound() {
+    ending = true;
+    try {
+      await api.scanEndRound(); // stays "ending" until the poll sees the round end
+    } catch (e) {
+      error = (e as Error).message;
+      ending = false;
+    }
+  }
+
   async function stop() {
     stopping = true;
     try {
@@ -383,7 +397,10 @@
   });
   let messageOpen = $state(false); // a long message is cut to two lines until tapped
 
-  const progress = $derived(total > 0 && st?.remaining != null ? 1 - st.remaining / total : null);
+  // A round flashes until the user ends it: its bar is the share of LEDs read.
+  const progress = $derived(st?.phase === "flashing" && st.remaining == null
+    ? (n > 0 ? (st.identified ?? 0) / n : null)
+    : total > 0 && st?.remaining != null ? 1 - st.remaining / total : null);
   const roundLabel = $derived(!st || !st.round ? "Getting ready" : `Round ${st.round}`);
   const canFinish = $derived(st?.phase === "status");
 </script>
@@ -534,6 +551,15 @@
             {going ? "Starting…" : `Start round ${(st.round ?? 0) + 1}`}
           </button>
           <button disabled={going} onclick={() => next(true)}>Finish here</button>
+        </div>
+      {:else if st?.phase === "flashing" && st.remaining == null}
+        <div class="row">
+          <button class="primary" disabled={ending || stopping} onclick={endRound}>
+            {ending ? "Ending…" : "End round"}
+          </button>
+          <button class="danger" disabled={stopping} onclick={stop}>
+            {stopping ? "Stopping…" : "Stop"}
+          </button>
         </div>
       {:else}
         <button class="wide {canFinish ? 'primary' : 'danger'}" disabled={stopping} onclick={stop}>

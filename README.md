@@ -135,7 +135,8 @@ your local network when Chrome asks. Then:
    in order, fix the LED settings in WLED. You can also light one LED by number.
 3. **Scan:** the page films with the rear camera (it picks the main lens, the one with
    continuous focus) and uploads the frames while the server runs the rounds. The page
-   shows each round's progress and result. After each round the LEDs show it (green,
+   shows each round's progress and result. A round flashes until you tap **End round**,
+   once the count of LEDs read stops rising (at most `scan.round_max_s`). After each round the LEDs show it (green,
    yellow, red) until you tap **Start round N** where it's red, or **Finish here**;
    **Stop** keeps the rounds already finished.
 4. **Review:** fix missing LEDs and set which way the map faces (below).
@@ -315,7 +316,8 @@ page. The keys you're most likely to change:
 | Key | What it does |
 |---|---|
 | `shape` | The shape a device's map has until a scan says otherwise: `tree` (mapped in 3D) or `flat` (mapped in 2D). |
-| `scan.round_s`, `scan.status_s` | Seconds of flashing per round, and of the result when the scan doesn't wait for the phone. |
+| `scan.round_s`, `scan.status_s` | Seconds of flashing per round, and of the result, when the scan doesn't come from the scan page. |
+| `scan.round_max_s` | From the scan page, a round flashes until you tap **End round**; this is the most it flashes (300 s). |
 | `scan.countdown_s` | Seconds the LEDs glow dim white before a scan, to point the camera at them. |
 | `scan.max_rounds` | Stop after this many rounds (the scan also stops once every LED is ok). |
 | `scan.symbol_ms` | How long each colour of the code shows. Slow it down if the camera misreads colours. |

@@ -182,6 +182,8 @@ export class Api {
     this.call<{ frames: number; leds: number; lit: number }>("POST", "/scan/exposure-probe", { since, frames });
   /** Start the next round (the user is in place), or finish the scan here. */
   scanNext = (finish = false) => this.call<{ round: number }>("POST", "/scan/next", { finish });
+  /** End the flashing round: it flashes until this (or the server's round_max_s). */
+  scanEndRound = () => this.call<{ round: number }>("POST", "/scan/end-round", {});
   cameraReady = (body: { message: string; settings: Record<string, unknown> }) =>
     this.call<{ ok: boolean }>("POST", "/scan/camera-ready", body);
   play = (effect: string, params: Record<string, unknown> = {}) =>

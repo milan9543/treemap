@@ -3,6 +3,7 @@
 
   let { title, back, step }: { title: string; back?: Screen; step?: string } = $props();
   const host = $derived(app.server.replace(/^https?:\/\//, ""));
+  const version = __APP_VERSION__;
 </script>
 
 <header class="top">
@@ -18,7 +19,10 @@
     {#if step}<div class="step">{step}</div>{/if}
     <h1>{title}</h1>
   </div>
-  <div class="host mono" title={app.server}>{host}</div>
+  <div class="meta mono">
+    <div class="host" title={app.server}>{host}</div>
+    <div class="version" title="This page's build">{version}</div>
+  </div>
 </header>
 
 <style>
@@ -30,5 +34,7 @@
   .titles { flex: 1 1 auto; min-width: 0; }
   .step { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
   h1 { margin: 0; }
-  .host { font-size: 12px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
+  .meta { max-width: 40%; text-align: right; font-size: 12px; color: var(--faint); }
+  .host, .version { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .version { font-size: 11px; }
 </style>

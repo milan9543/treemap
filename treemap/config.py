@@ -43,6 +43,7 @@ class ScanConfig:
     symbol_ms: int = 150  # how long each colour of the code shows
     brightness: int = 160  # 0-255 while flashing; lower keeps a real camera from clipping
     round_s: float = 12.0  # seconds of flashing per round
+    round_max_s: float = 300.0  # the most a round flashes when the phone ends it
     status_s: float = 4.0  # seconds of status colours between rounds
     max_rounds: int = 10  # stop after this many rounds (or when every LED is ok)
     countdown_s: float = 5.0  # seconds to point the camera at the LEDs before a scan
@@ -196,6 +197,7 @@ class Config:
         _check_int("scan.symbol_ms", s.symbol_ms, minimum=40, maximum=2000)
         _check_int("scan.brightness", s.brightness, minimum=1, maximum=255)
         _check_number("scan.round_s", s.round_s, minimum=2, maximum=600)
+        _check_number("scan.round_max_s", s.round_max_s, minimum=10, maximum=1800)
         _check_number("scan.status_s", s.status_s, minimum=0, maximum=60)
         _check_int("scan.max_rounds", s.max_rounds, minimum=1)
         _check_number("scan.countdown_s", s.countdown_s, minimum=0, maximum=60)

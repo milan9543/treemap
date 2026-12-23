@@ -55,7 +55,7 @@ def scan_settings(cfg: Config, colours: ColourModel | None = None) -> ScanSettin
     return ScanSettings(
         led_count=cfg.led_count, scan_dir=cfg.scan_dir, map_path=cfg.map_path,
         symbol_s=s.symbol_ms / 1000, brightness=s.brightness, round_s=s.round_s,
-        status_s=s.status_s, max_rounds=s.max_rounds, fov_deg=s.fov_deg,
+        round_max_s=s.round_max_s, status_s=s.status_s, max_rounds=s.max_rounds, fov_deg=s.fov_deg,
         colours=colours, shape=cfg.shape,
     )
 
@@ -70,6 +70,7 @@ def run_scan(
     fresh: bool = True,
     camera_ready: CameraReady | None = None,
     next_round: Callable[[int, Callable[[], None]], bool] | None = None,
+    end_round: Callable[[int], bool] | None = None,
     on_update: Callable[[dict], None] = lambda u: None,
     check_cancel: Callable[[], None] = lambda: None,
     on_message: Callable[[str], None] = lambda m: None,
@@ -83,7 +84,8 @@ def run_scan(
     exposure and colours). ``on_update`` gets progress dicts, ``round`` 0 while getting
     ready. Interrupting (any exception from a callback) keeps the rounds finished so far.
     ``next_round`` makes the status between rounds wait for the user (see
-    :func:`treemap.scan.free.scan`).
+    :func:`treemap.scan.free.scan`), and ``end_round`` lets the user end each round's
+    flashing.
     """
     from treemap.scan.free import ScanError, scan
 
@@ -92,7 +94,8 @@ def run_scan(
             colours = prepare_camera(cfg, camera, camera_id, output, on_update, check_cancel,
                                      on_message, camera_ready)
             return scan(output, camera, scan_settings(cfg, colours), fresh=fresh, rounds=rounds,
-                        on_update=on_update, check_cancel=check_cancel, next_round=next_round)
+                        on_update=on_update, check_cancel=check_cancel, next_round=next_round,
+                        end_round=end_round)
         except ScanError as e:
             raise WorkflowError(str(e)) from None
 

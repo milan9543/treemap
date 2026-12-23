@@ -18,7 +18,9 @@ scan:
   profile: default     # each device's rounds are kept in data/devices/<id>/scans/<profile>/
   symbol_ms: 150       # how long each colour of the code shows
   brightness: 160      # 0-255 while flashing; lower stops the camera clipping colours
-  round_s: 12          # seconds of flashing per round
+  round_s: 12          # seconds of flashing per round (scans without the scan page)
+  round_max_s: 300     # from the scan page, a round flashes until you tap End round,
+                       # at most this long
   status_s: 4          # seconds a round's result shows, when the scan doesn't wait for
                        # you to start the next round on the phone
   max_rounds: 10       # stop after this many rounds (or once every LED is ok)

@@ -60,6 +60,7 @@ class Jobs:
         progress_interval: float = 0.1,
         camera_ready: workflow.CameraReady | None = None,
         next_round: Callable[[int, Callable[[], None]], bool] | None = None,
+        end_round: Callable[[int], bool] | None = None,
     ) -> None:
         self.cfg = cfg
         # The camera scans use (the phone's page), and the name measured colours are kept
@@ -68,6 +69,7 @@ class Jobs:
         # measures that phone's colours.
         self.camera, self.camera_id, self.camera_ready = camera, camera_id, camera_ready
         self.next_round = next_round  # for those scans too: rounds start when the user says
+        self.end_round = end_round  # and their flashing ends when the user says
         self.output_factory = output_factory
         self.stop_effects = stop_effects
         self.on_change = on_change
@@ -209,19 +211,19 @@ class Jobs:
             raise workflow.WorkflowError("add must be true or false")
         if add and (shape := workflow.rounds_shape(cfg)) is not None:
             cfg.shape = shape  # the rounds so far decide
-        camera_id, camera_ready, next_round = self.camera_id, None, None
+        camera_id, camera_ready, next_round, end_round = self.camera_id, None, None, None
         if p.get("camera") is not None:
             if self.camera_ready is None:
                 raise workflow.WorkflowError("this server's scans can't take a camera")
             if not isinstance(p["camera"], str) or not 0 < len(p["camera"].strip()) <= 200:
                 raise workflow.WorkflowError("camera must be the phone's camera name")
             camera_id, camera_ready = p["camera"].strip(), self.camera_ready
-            next_round = self.next_round
+            next_round, end_round = self.next_round, self.end_round
 
         def run() -> dict:
             tree_map = self._with_output(lambda out: workflow.run_scan(
                 cfg, out, self.camera, camera_id, rounds=rounds, fresh=not add,
-                camera_ready=camera_ready, next_round=next_round,
+                camera_ready=camera_ready, next_round=next_round, end_round=end_round,
                 on_update=self._on_update, check_cancel=self._check_cancel,
                 on_message=lambda m: self._update(message=m),
             ))

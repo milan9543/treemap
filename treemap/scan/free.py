@@ -2,8 +2,9 @@
 
 A scan runs in rounds:
 
-1. **flashing** (``round_s``): the LEDs spell their codes (:mod:`treemap.scan.code`)
-   while each camera frame is tracked and decoded (:mod:`treemap.scan.track`);
+1. **flashing** (``round_s``, or until ``end_round`` says so, at most ``round_max_s``):
+   the LEDs spell their codes (:mod:`treemap.scan.code`) while each camera frame is
+   tracked and decoded (:mod:`treemap.scan.track`);
 2. **solving**: the observations of *all* rounds so far are solved for 3D positions
    (:mod:`treemap.scan.sfm`), cleaned up along the strips and saved as the tree map;
 3. **status** (``status_s``, or until ``next_round`` says go): the tree shows the
@@ -108,6 +109,8 @@ def save_overrides(scan_dir: Path, interpolate: set[int]) -> None:
 # Waits, calling check_cancel, until the user is ready for the round after ``round``;
 # returns True to go on, False to finish the scan there.
 NextRound = Callable[[int, Callable[[], None]], bool]
+# Whether the user has ended round ``round``'s flashing (asked while it flashes).
+EndRound = Callable[[int], bool]
 
 
 def _load_map(path: Path, n: int) -> TreeMap | None:
@@ -260,6 +263,7 @@ class ScanSettings:
     symbol_s: float = 0.15
     brightness: int = 160
     round_s: float = 12.0
+    round_max_s: float = 300.0  # the most a round ended by end_round flashes
     status_s: float = 4.0
     max_rounds: int = 10
     fov_deg: float = 65.0
@@ -308,6 +312,7 @@ def scan(
     check_cancel: Callable[[], None] = lambda: None,
     sleep: Callable[[float], None] = time.sleep,
     next_round: NextRound | None = None,
+    end_round: EndRound | None = None,
 ) -> TreeMap | None:
     """Run scan rounds until every LED is ok, ``rounds`` (default ``s.max_rounds``) have
     run, or ``check_cancel`` raises. Returns the latest map (None if none could be
@@ -315,7 +320,8 @@ def scan(
 
     With ``next_round``, the status between rounds stays on the LEDs (progress
     ``waiting``) until ``next_round(round, check_cancel)`` returns: True to go on, False
-    to finish here."""
+    to finish here. With ``end_round``, each round flashes until it says the user ended
+    it (at most ``s.round_max_s``) instead of for ``s.round_s``."""
     n = s.led_count
     codes, lookup = codewords(n), code_lookup(n)
     if fresh:
@@ -336,8 +342,11 @@ def scan(
         last_update = 0.0
         with CodePlayer(output, codes, s.symbol_s, s.brightness) as player:
             start = player.start
-            while (now := time.monotonic()) < start + s.round_s:
+            limit = s.round_s if end_round is None else s.round_max_s
+            while (now := time.monotonic()) < start + limit:
                 check_cancel()
+                if end_round is not None and end_round(k + 1):
+                    break
                 frame = camera.read(timeout=0.05)
                 if frame is not None:
                     tracker.add(frame.t, frame.image)
@@ -346,7 +355,8 @@ def scan(
                     last_update = now
                     decoded = decode(tracker, s.symbol_s, lookup)
                     on_update({**base, "phase": "flashing",
-                               "remaining": round(start + s.round_s - now, 1),
+                               "remaining": None if end_round is not None
+                               else round(start + s.round_s - now, 1),
                                "frames": tracker.frame_count,
                                "identified": len(set(decoded.led_of_track.values()))})
         # 2. solving

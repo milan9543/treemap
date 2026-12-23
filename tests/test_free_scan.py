@@ -38,3 +38,29 @@ def test_more_leds_get_longer_codes_that_still_repair():
         damaged = [int(d) for d in codes[i]]
         damaged[3] = None  # a symbol the camera missed
         assert code_lookup(800)[tuple(repair(damaged))] == i
+
+
+
+def test_a_round_flashes_until_the_user_ends_it(tmp_path):
+    import time
+
+    from tests.test_interfaces import FakeCamera, RecordingOutput
+    from treemap.scan.free import ScanSettings, scan
+
+    class Filming(FakeCamera):  # a dark frame whenever it's waited for
+        def _read(self, timeout):
+            return super()._read(timeout) if timeout > 0 else None
+
+    s = ScanSettings(led_count=50, scan_dir=tmp_path / "scans", map_path=tmp_path / "map.json",
+                     round_s=2, round_max_s=60, status_s=0)
+    t0 = time.monotonic()
+    asked: set[int] = set()
+
+    def end_round(r: int) -> bool:
+        asked.add(r)
+        return time.monotonic() - t0 > 3  # after round_s: only the user ends it
+
+    scan(RecordingOutput(50), Filming(np.zeros((90, 160, 3), np.uint8)), s, rounds=1,
+         end_round=end_round, sleep=lambda _: None)
+    assert 3 < time.monotonic() - t0 < 10
+    assert asked == {1}

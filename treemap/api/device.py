@@ -34,6 +34,8 @@ POST    /scan/camera-ready
                           ``{"message", "settings"}``: the phone has set its exposure
 POST    /scan/next        ``{"finish": false}``: the user is in place, start the next
                           round (or, with ``finish``, end the scan here)
+POST    /scan/end-round   end the flashing round (a scan from the page flashes until
+                          this, at most ``scan.round_max_s``); its result shows next
 GET     /map              the current map: shape, counts, ``orientation``, ``led_status``
                           (letters as above), the LEDs whose readings are ignored, and
                           ``positions`` as they face the room (null where unknown)
@@ -137,6 +139,7 @@ class DeviceApi:
         ("POST", "/scan/exposure-probe", "exposure_probe"),
         ("POST", "/scan/camera-ready", "camera_ready"),
         ("POST", "/scan/next", "scan_next"),
+        ("POST", "/scan/end-round", "scan_end_round"),
         ("GET", "/map", "get_map"),
         ("POST", "/map/orientation", "map_orientation"),
         ("POST", "/map/interpolate", "map_interpolate"),
@@ -171,9 +174,10 @@ class DeviceApi:
         self._go = threading.Condition()
         self._go_round = 0  # the user has asked for rounds up to this one
         self._finish = False
+        self._ended_round = 0  # the user has ended the flashing of rounds up to this one
         self.jobs = Jobs(cfg, shared, stop_effects=self._free_leds, camera=self.camera,
                          camera_id=CAMERA_ID, camera_ready=self._wait_camera_ready,
-                         next_round=self._wait_next_round)
+                         next_round=self._wait_next_round, end_round=self._round_ended)
 
     # -- who drives the LEDs ------------------------------------------------------------
 
@@ -359,7 +363,7 @@ class DeviceApi:
         started = datetime.now(timezone.utc)
         self._ready.clear()
         with self._go:
-            self._go_round, self._finish = 0, False
+            self._go_round, self._finish, self._ended_round = 0, False, 0
         try:
             job = self.jobs.start("scan", body)
         except JobRejected as e:
@@ -560,6 +564,18 @@ class DeviceApi:
             self._finish = finish
             self._go.notify_all()
         return {"round": self._go_round, "finish": finish}
+
+    def scan_end_round(self, req: Request) -> dict[str, Any]:
+        progress = self.jobs.state().get("progress") or {}
+        if not (self.jobs.uses_leds and progress.get("phase") == "flashing"):
+            raise HttpError(409, "no round is flashing")
+        with self._go:
+            self._ended_round = max(self._ended_round, int(progress.get("round") or 0))
+        return {"round": self._ended_round}
+
+    def _round_ended(self, round_: int) -> bool:
+        with self._go:
+            return self._ended_round >= round_
 
     def _wait_next_round(self, round_: int, check_cancel: Callable[[], None]) -> bool:
         end = time.monotonic() + NEXT_TIMEOUT_S
