@@ -58,6 +58,14 @@ def classify(rgb: np.ndarray) -> np.ndarray:
 Classifier = Callable[[np.ndarray], np.ndarray]  # (K, 3) RGB -> (K,) symbol or -1
 
 
+def brightest(img_bgr: np.ndarray) -> np.ndarray:
+    """Each pixel's brightest channel, uint8. The same as ``img_bgr.max(axis=2)``, which
+    numpy takes several times longer over: on a slow server that alone cost the scan
+    most of its frames."""
+    b, g, r = cv2.split(img_bgr)
+    return cv2.max(cv2.max(b, g), r)
+
+
 def find_blobs(img_bgr: np.ndarray, min_level: float = MIN_LEVEL, radius: int = 2,
                classify_rgb: Classifier = classify) -> Blobs:
     """Local brightness peaks: LEDs close together in the picture glow into each other,
@@ -65,8 +73,7 @@ def find_blobs(img_bgr: np.ndarray, min_level: float = MIN_LEVEL, radius: int = 
     position comes from the ``(2·radius+1)²`` pixels round it, its colour from a
     slightly wider window (see :func:`_colours`). Colours are read by ``classify_rgb``: by default fixed thresholds, or a camera's measured
     colours (:class:`treemap.scan.colours.ColourModel`)."""
-    img = img_bgr.astype(np.float32)
-    g = cv2.GaussianBlur(img.max(axis=2), (0, 0), 1.0)
+    g = cv2.GaussianBlur(brightest(img_bgr).astype(np.float32), (0, 0), 1.0)
     sample = g[::4, ::4]
     level = float(np.median(sample))
     noise = float(np.median(np.abs(sample - level))) * 1.4826
@@ -86,7 +93,7 @@ def find_blobs(img_bgr: np.ndarray, min_level: float = MIN_LEVEL, radius: int = 
     u = (wts * xx).sum(axis=(1, 2)) / tot
     v = (wts * yy).sum(axis=(1, 2)) / tot
     area = (wts > 0).sum(axis=(1, 2))
-    rgb = _colours(img, cent[1:], thresh)
+    rgb = _colours(img_bgr, cent[1:], thresh)
     return Blobs(np.stack([u, v], axis=1), rgb, classify_rgb(rgb), area)
 
 
@@ -101,7 +108,7 @@ def _colours(img: np.ndarray, centres: np.ndarray, thresh: float) -> np.ndarray:
     px = np.clip(np.round(centres).astype(int), r, [w - 1 - r, h - 1 - r])
     d = np.arange(-r, r + 1)
     win = img[px[:, 1, None, None] + d[None, :, None],
-              px[:, 0, None, None] + d[None, None, :]]  # (K, win, win, 3) BGR
+              px[:, 0, None, None] + d[None, None, :]].astype(np.float32)  # (K, win, win, 3) BGR
     level = win.max(axis=3)
     wts = np.maximum(level - thresh, 0.0)
     clean = wts * (level < CLIP)
@@ -150,7 +157,7 @@ class Tracker:
         known = blobs.sym >= 0
         self.white.append(float((blobs.sym[known] == SYNC).mean()) if known.sum() >= 5 else np.nan)
 
-        small = cv2.resize(img_bgr.max(axis=2).astype(np.float32), (w // 2, h // 2),
+        small = cv2.resize(brightest(img_bgr).astype(np.float32), (w // 2, h // 2),
                            interpolation=cv2.INTER_AREA)
         small = cv2.GaussianBlur(small, (0, 0), 1.5)
         shift = np.zeros(2)
